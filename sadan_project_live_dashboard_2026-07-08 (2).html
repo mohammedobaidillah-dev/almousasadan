@@ -1,0 +1,4076 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sadan Project — Live Progress Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+:root{
+  --bg:#EEF2F7;
+  --grid-line:#DCE4EE;
+  --navy-900:#0C1E36;
+  --navy-800:#123056;
+  --navy-700:#1B4272;
+  --ink:#152238;
+  --muted:#647089;
+  --muted-2:#8792A5;
+  --card:#FFFFFF;
+  --line:#E3E8F0;
+  --accent:#2E6FEA;
+  --teal:#12B5A6;
+  --amber:#F59E0B;
+  --red:#E4483C;
+  --green:#1EA672;
+  --radius:14px;
+  --shadow: 0 1px 2px rgba(15,31,54,.04), 0 6px 20px rgba(15,31,54,.06);
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--bg);
+  font-family:'Inter',sans-serif;
+  color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+}
+.tabular{font-variant-numeric:tabular-nums;font-family:'IBM Plex Mono',monospace;}
+h1,h2,h3,.display{font-family:'Manrope',sans-serif;}
+
+/* ---------- HEADER ---------- */
+.hero{
+  position:relative;
+  background:
+    linear-gradient(180deg, var(--navy-900) 0%, var(--navy-800) 100%);
+  color:#fff;
+  padding:28px 32px 22px;
+  overflow:hidden;
+}
+.hero::before{
+  content:"";
+  position:absolute; inset:0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(ellipse 90% 100% at 20% 0%, black 40%, transparent 85%);
+  pointer-events:none;
+}
+.hero::after{
+  content:"";
+  position:absolute; right:-60px; top:-60px; width:280px; height:280px;
+  border:1px dashed rgba(255,255,255,.14);
+  border-radius:50%;
+  pointer-events:none;
+}
+.hero-top{
+  position:relative; z-index:1;
+  display:flex; justify-content:space-between; align-items:flex-start; gap:20px; flex-wrap:wrap;
+}
+.hero-title{display:flex; flex-direction:column; gap:4px;}
+.eyebrow{
+  font-family:'IBM Plex Mono',monospace; font-size:11.5px; letter-spacing:.14em; text-transform:uppercase;
+  color:#8FB8FF; font-weight:600;
+}
+.hero h1{font-size:26px; font-weight:800; margin:0; letter-spacing:-0.01em;}
+.hero-sub{font-size:13px; color:#B9C6DE; margin-top:2px;}
+.hero-actions{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+.btn{
+  border:none; cursor:pointer; font-family:'Inter',sans-serif; font-weight:600; font-size:13px;
+  padding:10px 16px; border-radius:9px; display:inline-flex; align-items:center; gap:7px;
+  transition:transform .12s ease, box-shadow .12s ease, background .15s ease;
+}
+.btn:active{transform:translateY(1px);}
+.btn:disabled{opacity:.55; cursor:default; transform:none;}
+.btn-primary{ background:#fff; color:var(--navy-900); }
+.btn-primary:hover{ background:#EAF0FF; }
+.btn-ghost{ background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.22); }
+.btn-ghost:hover{ background:rgba(255,255,255,.16); }
+.btn-ghost.watching{ background:rgba(30,166,114,.22); border-color:rgba(30,166,114,.55); }
+#fileInput{display:none;}
+.status-pill{
+  font-size:11.5px; color:#B9C6DE; font-family:'IBM Plex Mono',monospace;
+  display:flex; align-items:center; gap:6px;
+}
+.dot{width:7px; height:7px; border-radius:50%; background:#5B7BAE;}
+.dot.live{background:var(--green); box-shadow:0 0 0 3px rgba(30,166,114,.25);}
+
+/* ---------- KPI STRIP ---------- */
+.kpi-strip{
+  position:relative; z-index:1;
+  margin-top:22px;
+  display:grid; grid-template-columns:repeat(6,1fr); gap:1px;
+  background:rgba(255,255,255,.1);
+  border-radius:12px; overflow:hidden;
+  border:1px solid rgba(255,255,255,.1);
+}
+.kpi{
+  background:rgba(255,255,255,.045);
+  padding:14px 16px;
+  display:flex; flex-direction:column; gap:6px;
+}
+.kpi-label{font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:#9DB2D4; font-weight:600;}
+.kpi-value{font-size:21px; font-weight:700; color:#fff; font-family:'IBM Plex Mono',monospace;}
+.kpi-sub{font-size:11px; color:#84A3D6;}
+.kpi-value.pos{color:#6FE3B5;}
+.kpi-value.neg{color:#FF9A8F;}
+
+/* ---------- TABS ---------- */
+.tabs-wrap{
+  background:#fff; border-bottom:1px solid var(--line);
+  position:sticky; top:0; z-index:20;
+  box-shadow:0 1px 0 rgba(0,0,0,.02);
+}
+.tabs{ display:flex; gap:4px; padding:0 32px; max-width:1400px; margin:0 auto;}
+.tab-btn{
+  border:none; background:none; cursor:pointer; padding:15px 6px; margin-right:22px;
+  font-family:'Manrope',sans-serif; font-weight:700; font-size:14.5px; color:var(--muted);
+  border-bottom:3px solid transparent; position:relative; top:1px;
+}
+.tab-btn.active{color:var(--navy-900); border-bottom-color:var(--accent);}
+.tab-count{
+  font-family:'IBM Plex Mono',monospace; font-size:11px; font-weight:600;
+  background:var(--bg); color:var(--muted); padding:1px 7px; border-radius:20px; margin-left:6px;
+}
+.tab-btn.active .tab-count{background:#E6EEFF; color:var(--accent);}
+
+.wrap{max-width:1400px; margin:0 auto; padding:24px 32px 60px;}
+.tab-panel{display:none;}
+.tab-panel.active{display:block;}
+
+/* ---------- SECTION HEADINGS ---------- */
+.section-head{display:flex; justify-content:space-between; align-items:baseline; margin:26px 0 14px;}
+.section-head h2{font-size:16.5px; font-weight:800; margin:0; color:var(--navy-900);}
+.section-head .hint{font-size:12px; color:var(--muted);}
+.section-head-actions{display:flex; align-items:center; gap:10px;}
+.print-page-btn{
+  border:1px solid var(--line); background:#fff; color:var(--navy-900); cursor:pointer;
+  font-family:'Inter',sans-serif; font-weight:700; font-size:12.5px; padding:8px 14px; border-radius:8px;
+  display:inline-flex; align-items:center; gap:7px; transition:background .12s ease, border-color .12s ease;
+}
+.print-page-btn:hover{background:#F3F6FB; border-color:var(--navy-700);}
+
+/* ---------- FILTER BAR ---------- */
+.filter-bar{
+  display:flex; gap:10px; flex-wrap:wrap; align-items:center;
+  background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px;
+  box-shadow:var(--shadow);
+}
+.filter-bar select, .filter-bar input[type=text]{
+  font-family:'Inter',sans-serif; font-size:13px; padding:8px 10px; border-radius:8px;
+  border:1px solid var(--line); background:#F8FAFC; color:var(--ink); font-weight:500;
+}
+.filter-bar input[type=text]{flex:1; min-width:160px;}
+.filter-bar label{font-size:11px; color:var(--muted); font-weight:600; margin-right:-4px;}
+.legend-row{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;}
+.legend-chip{
+  display:flex; align-items:center; gap:6px; font-size:11.5px; font-weight:600; color:var(--muted);
+  background:#fff; border:1px solid var(--line); padding:5px 10px 5px 7px; border-radius:20px;
+}
+.legend-dot{width:9px; height:9px; border-radius:3px;}
+
+/* ---------- BLOCK ACCORDION ---------- */
+.block-card{
+  background:#fff; border:1px solid var(--line); border-radius:var(--radius); margin-top:14px; overflow:hidden;
+  box-shadow:var(--shadow);
+}
+.block-header{
+  display:flex; align-items:center; justify-content:space-between; padding:14px 18px; cursor:pointer; gap:16px;
+}
+.block-header:hover{background:#FAFBFD;}
+.block-title{display:flex; align-items:center; gap:12px; font-weight:700; font-size:14.5px;}
+.block-header-actions{display:flex; align-items:center; gap:10px;}
+.icon-btn{
+  border:1px solid var(--line); background:#fff; color:var(--muted-2); cursor:pointer;
+  width:30px; height:30px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+  font-size:14px; flex-shrink:0; transition:background .12s ease, color .12s ease, border-color .12s ease;
+}
+.icon-btn:hover{background:#F3F6FB; color:var(--navy-900); border-color:var(--navy-700);}
+.block-badge{
+  width:34px; height:34px; border-radius:9px; background:var(--navy-900); color:#fff;
+  display:flex; align-items:center; justify-content:center; font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:700;
+}
+.block-meta{font-size:12px; color:var(--muted); font-weight:500;}
+.block-progress-track{
+  flex:1; max-width:220px; height:7px; background:var(--bg); border-radius:20px; overflow:hidden; margin:0 6px;
+}
+.block-progress-fill{height:100%; background:var(--accent); border-radius:20px;}
+.chevron{transition:transform .2s ease; color:var(--muted-2);}
+.block-card.open .chevron{transform:rotate(180deg);}
+.block-brief{
+  padding:0 18px 14px; font-size:12px; color:var(--muted); line-height:1.7;
+  display:flex; flex-wrap:wrap; gap:6px 4px; align-items:baseline;
+}
+.brief-seg{white-space:normal;}
+.brief-sep{color:var(--line); margin:0 6px;}
+.brief-tag{
+  font-size:9.5px; text-transform:uppercase; letter-spacing:.05em; font-weight:800;
+  padding:2px 6px; border-radius:5px; margin-right:5px;
+}
+.brief-tag.done{background:#E4F6ED; color:var(--green);}
+.brief-tag.ongoing{background:#EAF0FF; color:var(--accent);}
+.brief-tag.idle{background:#EEF1F5; color:var(--muted);}
+.block-body{
+  display:none; padding:4px 18px 18px; border-top:1px solid var(--line);
+}
+.block-card.open .block-body{display:block;}
+.villa-grid{
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin-top:14px;
+}
+.villa-card{
+  border:1px solid var(--line); border-radius:11px; padding:12px 13px; background:#FCFDFE;
+}
+.villa-card-top{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;}
+.villa-num{font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:13.5px; color:var(--navy-900);}
+.stage-badge{
+  font-size:10px; font-weight:700; padding:3px 8px; border-radius:20px; color:#1B2438;
+}
+.villa-activity{font-size:12px; color:var(--ink); font-weight:500; margin-bottom:8px; line-height:1.35; min-height:32px;}
+.progress-track{height:6px; background:var(--bg); border-radius:20px; overflow:hidden; margin-bottom:6px;}
+.progress-fill{height:100%; border-radius:20px;}
+.villa-foot{display:flex; justify-content:space-between; font-size:10.5px; color:var(--muted); font-family:'IBM Plex Mono',monospace;}
+
+/* ---------- DIVISION TAB ---------- */
+.chart-card{
+  background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:18px 20px; box-shadow:var(--shadow);
+}
+.division-grid{
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; margin-top:14px;
+}
+.division-card{
+  background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px; box-shadow:var(--shadow);
+  border-left:4px solid var(--line);
+}
+.division-card.risk-critical{border-left-color:var(--red);}
+.division-card.risk-watch{border-left-color:var(--amber);}
+.division-card.risk-ok{border-left-color:var(--green);}
+.division-card.risk-idle{border-left-color:var(--muted-2);}
+.division-top{display:flex; justify-content:space-between; align-items:flex-start; gap:10px;}
+.division-name{font-weight:700; font-size:14.5px; color:var(--navy-900);}
+.float-badge{
+  font-family:'IBM Plex Mono',monospace; font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:20px;
+  white-space:nowrap;
+}
+.float-badge.risk-critical{background:#FDE9E7; color:var(--red);}
+.float-badge.risk-watch{background:#FEF3D9; color:#946200;}
+.float-badge.risk-ok{background:#E4F6ED; color:var(--green);}
+.float-badge.risk-idle{background:#EEF1F5; color:var(--muted);}
+.dual-bar-row{margin-top:12px;}
+.dual-bar-label{display:flex; justify-content:space-between; font-size:10.5px; color:var(--muted); font-weight:600; margin-bottom:3px;}
+.dual-track{height:7px; background:var(--bg); border-radius:20px; overflow:hidden; margin-bottom:9px; position:relative;}
+.dual-fill-perf{height:100%; background:var(--accent); border-radius:20px;}
+.dual-fill-sched{position:absolute; top:-3px; height:13px; width:2px; background:var(--navy-900);}
+.division-costs{display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; margin-top:12px; padding-top:12px; border-top:1px dashed var(--line);}
+.cost-item .cost-label{font-size:10px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600;}
+.cost-item .cost-value{font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; color:var(--ink); margin-top:2px;}
+
+.table-toggle{display:flex; gap:8px; margin-bottom:10px;}
+.view-btn{
+  border:1px solid var(--line); background:#fff; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:600;
+  color:var(--muted); cursor:pointer;
+}
+.view-btn.active{background:var(--navy-900); color:#fff; border-color:var(--navy-900);}
+table.data-table{width:100%; border-collapse:collapse; background:#fff; border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow);}
+table.data-table th{
+  background:var(--navy-900); color:#fff; font-size:11px; text-transform:uppercase; letter-spacing:.04em;
+  padding:10px 12px; text-align:left; font-weight:600;
+}
+table.data-table td{padding:10px 12px; font-size:12.5px; border-bottom:1px solid var(--line); font-family:'IBM Plex Mono',monospace;}
+table.data-table td.name-cell{font-family:'Inter',sans-serif; font-weight:600; color:var(--navy-900);}
+table.data-table tr:last-child td{border-bottom:none;}
+table.data-table tr:hover td{background:#FAFBFD;}
+
+footer{text-align:center; padding:22px; font-size:11.5px; color:var(--muted-2);}
+.empty-state{text-align:center; padding:40px 20px; color:var(--muted);}
+@media (max-width:900px){
+  .kpi-strip{grid-template-columns:repeat(3,1fr);}
+  .wrap{padding:18px 16px 50px;}
+  .hero{padding:22px 16px 18px;}
+  .tabs{padding:0 16px;}
+}
+
+/* ---------- PRINT ---------- */
+@media print{
+  body{background:#fff;}
+  .hero, .tabs-wrap, .filter-bar, .legend-row, .print-page-btn, .icon-btn,
+  .table-toggle, .chevron, footer{ display:none !important; }
+  .wrap{ padding:0 !important; max-width:none !important; }
+  .section-head{ margin:0 0 12px; }
+  .block-card, .division-card, .chart-card{ box-shadow:none !important; break-inside:avoid; }
+
+  /* Printing one whole tab: show only that tab, in full */
+  body.printing-page .tab-panel{ display:none !important; }
+  body.printing-page .tab-panel.print-target{ display:block !important; }
+
+  /* Printing a single block: show only that block's card, forced open */
+  body.printing-block .tab-panel{ display:none !important; }
+  body.printing-block .tab-panel#tab-villa{ display:block !important; }
+  body.printing-block .filter-bar, body.printing-block .legend-row,
+  body.printing-block .section-head{ display:none !important; }
+  body.printing-block .block-card{ display:none !important; }
+  body.printing-block .block-card.print-target{ display:block !important; margin-top:0; }
+  body.printing-block .block-card.print-target .block-body{ display:block !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="hero-top">
+    <div class="hero-title">
+      <span class="eyebrow">Sadan Project · Live Site Dashboard</span>
+      <h1>Villa &amp; Division Progress</h1>
+      <span class="hero-sub" id="lastUpdatedLabel">Loading source data…</span>
+    </div>
+    <div class="hero-actions">
+      <span class="status-pill"><span class="dot" id="liveDot"></span><span id="liveLabel">Using bundled snapshot</span></span>
+      <button class="btn btn-ghost" id="refreshNowBtn">⟳ Refresh Now</button>
+      <input type="file" id="fileInput" accept=".xlsx" style="display:none;">
+      <button class="btn btn-ghost" id="loadBtn" style="display:none;">⭱ Load / Refresh Data</button>
+      <button class="btn btn-ghost" id="watchBtn" title="Chrome/Edge only" style="display:none;">◎ Watch File (Live)</button>
+      <button class="btn btn-primary" id="exportBtn" style="display:none;">⇩ Export Excel</button>
+    </div>
+  </div>
+
+  <div class="kpi-strip">
+    <div class="kpi">
+      <span class="kpi-label">Physical Progress</span>
+      <span class="kpi-value" id="kpiPhysical">–</span>
+      <span class="kpi-sub" id="kpiPhysicalSub">vs schedule –</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Schedule Progress</span>
+      <span class="kpi-value" id="kpiSchedule">–</span>
+      <span class="kpi-sub">planned to date</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Budgeted Cost</span>
+      <span class="kpi-value" id="kpiBudget">–</span>
+      <span class="kpi-sub">all 13 divisions</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Earned Value</span>
+      <span class="kpi-value" id="kpiEarned">–</span>
+      <span class="kpi-sub" id="kpiEarnedSub">vs actual cost –</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Villas Tracked</span>
+      <span class="kpi-value" id="kpiVillas">–</span>
+      <span class="kpi-sub" id="kpiVillasSub">across 9 blocks</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Workforce On Site</span>
+      <span class="kpi-value" id="kpiWorkforce">–</span>
+      <span class="kpi-sub">daily manpower</span>
+    </div>
+  </div>
+</div>
+
+<div class="tabs-wrap">
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="villa">Villa Progress <span class="tab-count" id="villaTabCount">–</span></button>
+    <button class="tab-btn" data-tab="division">Division-wise Progress <span class="tab-count" id="divTabCount">–</span></button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- VILLA TAB -->
+  <div class="tab-panel active" id="tab-villa">
+    <div class="section-head">
+      <h2>Filter villas</h2>
+      <span class="hint">Click a block bar to expand / collapse</span>
+    </div>
+    <div class="filter-bar">
+      <label>Block</label>
+      <select id="fBlock"><option value="all">All blocks</option></select>
+      <label>Stage</label>
+      <select id="fStage"><option value="all">All stages</option></select>
+      <label>Status</label>
+      <select id="fStatus"><option value="all">All statuses</option></select>
+      <input type="text" id="fSearch" placeholder="Search villa # or activity…">
+    </div>
+    <div class="legend-row" id="stageLegend"></div>
+
+    <div class="section-head">
+      <h2>Blocks</h2>
+      <div class="section-head-actions">
+        <span class="hint" id="villaResultHint"></span>
+        <button class="print-page-btn" id="printVillaPageBtn">🖶 Print Page</button>
+      </div>
+    </div>
+    <div id="blockList"></div>
+  </div>
+
+  <!-- DIVISION TAB -->
+  <div class="tab-panel" id="tab-division">
+    <div class="section-head">
+      <h2>Cost &amp; schedule performance by division</h2>
+      <div class="section-head-actions">
+        <span class="hint">Bars: Planned Value · Earned Value · Actual Cost (SR)</span>
+        <button class="print-page-btn" id="printDivisionPageBtn">🖶 Print Page</button>
+      </div>
+    </div>
+    <div class="chart-card">
+      <canvas id="divisionChart" height="90"></canvas>
+    </div>
+
+    <div class="section-head">
+      <h2>Division detail</h2>
+      <div class="table-toggle">
+        <button class="view-btn active" data-view="cards">Cards</button>
+        <button class="view-btn" data-view="table">Table</button>
+      </div>
+    </div>
+    <div id="divisionCards" class="division-grid"></div>
+    <div id="divisionTableWrap" style="display:none; overflow-x:auto;"></div>
+  </div>
+
+</div>
+
+<footer>
+  Source: villa_dashboard_source (VillaData / Stages / ProjectMeta) + division_wise_actual_Progress (DivisionProgress / DivisionMeta) — edit the Excel file and reload to update this dashboard.
+</footer>
+
+<script>
+/* ================= EMBEDDED SNAPSHOT (bundled at build time) ================= */
+const EMBEDDED_DATA = {
+ "villas": [
+  {
+   "VillaNum": 1,
+   "BlockNum": 1,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 31.75,
+   "CurrentActivity": "Construction Of F.F Slab",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 2,
+   "BlockNum": 1,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 35.97,
+   "CurrentActivity": "Block Works GF",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-10-19"
+  },
+  {
+   "VillaNum": 3,
+   "BlockNum": 1,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 34.53,
+   "CurrentActivity": "Construction Of R.F Slab",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-10-02"
+  },
+  {
+   "VillaNum": 4,
+   "BlockNum": 1,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 36.81,
+   "CurrentActivity": "Block Works GF ",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 5,
+   "BlockNum": 1,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 30.78,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-09-12"
+  },
+  {
+   "VillaNum": 6,
+   "BlockNum": 1,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 30.18,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-10-02"
+  },
+  {
+   "VillaNum": 7,
+   "BlockNum": 1,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 28.98,
+   "CurrentActivity": "Construction Of F F Slab",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 8,
+   "BlockNum": 1,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 27.46,
+   "CurrentActivity": "Construction Of F.F Clolumns",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-10-17"
+  },
+  {
+   "VillaNum": 9,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 23.5,
+   "CurrentActivity": "Construction Of F.F Clolumns",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-10-24"
+  },
+  {
+   "VillaNum": 10,
+   "BlockNum": 2,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 29.34,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-10-06"
+  },
+  {
+   "VillaNum": 11,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 22.39,
+   "CurrentActivity": "Construction Of F F Columns",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-10-18"
+  },
+  {
+   "VillaNum": 12,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 16.94,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "12-Apr-26 A",
+   "Finish": "2027-10-24"
+  },
+  {
+   "VillaNum": 13,
+   "BlockNum": 2,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 30.26,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-10-02"
+  },
+  {
+   "VillaNum": 14,
+   "BlockNum": 2,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 29.3,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-09-25"
+  },
+  {
+   "VillaNum": 15,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 21.92,
+   "CurrentActivity": "Construction Of F.F Clolumns",
+   "Start": "14-Feb-26 A",
+   "Finish": "2027-09-30"
+  },
+  {
+   "VillaNum": 16,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 21.92,
+   "CurrentActivity": "Construction Of F.F Clolumns",
+   "Start": "14-Feb-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 17,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 28.28,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "14-Feb-26 A",
+   "Finish": "2027-10-28"
+  },
+  {
+   "VillaNum": 18,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 23.22,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-10-09"
+  },
+  {
+   "VillaNum": 19,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 17.69,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 20,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 17.89,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 21,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 31.75,
+   "CurrentActivity": "Construction Of F F Slab",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-10-23"
+  },
+  {
+   "VillaNum": 22,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 31.75,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-09-13"
+  },
+  {
+   "VillaNum": 23,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 21.88,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-09-11"
+  },
+  {
+   "VillaNum": 24,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 20.5,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-10-26"
+  },
+  {
+   "VillaNum": 25,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 32.03,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 26,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 23.72,
+   "CurrentActivity": "Construction Of F F Columns",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 27,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 18.06,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 28,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 18.3,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "15-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 29,
+   "BlockNum": 2,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 33.19,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "01-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 30,
+   "BlockNum": 2,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 30.81,
+   "CurrentActivity": "Construction Of F F Slab",
+   "Start": "12-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 31,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 27.86,
+   "CurrentActivity": "Construction Of F F Slab",
+   "Start": "07-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 32,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 31.9,
+   "CurrentActivity": "Construction Of F F Slab",
+   "Start": "01-Apr-26 A",
+   "Finish": "2027-10-28"
+  },
+  {
+   "VillaNum": 33,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 16.45,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-10-26"
+  },
+  {
+   "VillaNum": 34,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 16.45,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 35,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 23.92,
+   "CurrentActivity": "Construction Of F F Columns",
+   "Start": "14-Feb-26 A",
+   "Finish": "2027-10-28"
+  },
+  {
+   "VillaNum": 36,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 32.81,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "14-Feb-26 A",
+   "Finish": "2027-10-28"
+  },
+  {
+   "VillaNum": 37,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 18.7,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 38,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 19.68,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 39,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 32.81,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 40,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 31.75,
+   "CurrentActivity": "Construction Of F F Slab",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 41,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 19.68,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 42,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 17.44,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "11-Mar-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 43,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 27.23,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 44,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 28.56,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 45,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 20.1,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 46,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 21.1,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 47,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 16.94,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 48,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 21.1,
+   "CurrentActivity": "Construction Of G F Slab",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 49,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 16.94,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "18-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 50,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 16.94,
+   "CurrentActivity": "Construction Of G F Columns",
+   "Start": "22-Apr-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 51,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 23.42,
+   "CurrentActivity": "Construction Of F F Columns",
+   "Start": "10-May-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 52,
+   "BlockNum": 2,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 23.0,
+   "CurrentActivity": "Construction Of F F Columns",
+   "Start": "25-Jan-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 53,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 31.33,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-10-09"
+  },
+  {
+   "VillaNum": 54,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 41.06,
+   "CurrentActivity": "Block Works G F",
+   "Start": "15-Mar-26 A",
+   "Finish": "2027-10-09"
+  },
+  {
+   "VillaNum": 55,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 41.06,
+   "CurrentActivity": "Block Works G F",
+   "Start": "15-Mar-26 A",
+   "Finish": "2027-10-19"
+  },
+  {
+   "VillaNum": 56,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 41.06,
+   "CurrentActivity": "Block Works G F",
+   "Start": "01-Mar-26 A",
+   "Finish": "2027-10-19"
+  },
+  {
+   "VillaNum": 57,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 41.3,
+   "CurrentActivity": "Block Works G F",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-09-09"
+  },
+  {
+   "VillaNum": 58,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 38.09,
+   "CurrentActivity": "Block Works G F",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-09-11"
+  },
+  {
+   "VillaNum": 59,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 39.0,
+   "CurrentActivity": "Block Works G F",
+   "Start": "20-Jan-26 A",
+   "Finish": "2027-09-09"
+  },
+  {
+   "VillaNum": 60,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 37.56,
+   "CurrentActivity": "Block Works G F",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-09-07"
+  },
+  {
+   "VillaNum": 61,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 37.56,
+   "CurrentActivity": "Block Works G F",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-09-06"
+  },
+  {
+   "VillaNum": 62,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.4,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-08-30"
+  },
+  {
+   "VillaNum": 63,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.16,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-09-13"
+  },
+  {
+   "VillaNum": 64,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.16,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-09-11"
+  },
+  {
+   "VillaNum": 65,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.16,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "07-Feb-26 A",
+   "Finish": "2027-09-30"
+  },
+  {
+   "VillaNum": 66,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.16,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "25-Feb-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 67,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.16,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "25-Feb-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 68,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.16,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "25-Feb-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 69,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 34.68,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "25-Feb-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 70,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 34.53,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "25-Feb-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 71,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 31.75,
+   "CurrentActivity": "Construction Of F F Slab",
+   "Start": "15-Mar-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 72,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 32.03,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "15-Mar-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 73,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 34.53,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "15-Mar-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 74,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 36.69,
+   "CurrentActivity": "Block Works G F",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 75,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 37.08,
+   "CurrentActivity": "Block Works G F",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-09-13"
+  },
+  {
+   "VillaNum": 76,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 37.08,
+   "CurrentActivity": "Block Works G F",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-09-16"
+  },
+  {
+   "VillaNum": 77,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 36.0,
+   "CurrentActivity": "Block Works G F",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-09-15"
+  },
+  {
+   "VillaNum": 78,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 36.0,
+   "CurrentActivity": "Block Works G F",
+   "Start": "05-Apr-26 A",
+   "Finish": "2027-09-26"
+  },
+  {
+   "VillaNum": 79,
+   "BlockNum": 3,
+   "StageKey": "blockwork",
+   "Status": "in_progress",
+   "ProgressPct": 35.33,
+   "CurrentActivity": "Block Works G F",
+   "Start": "22-Apr-26 A",
+   "Finish": "2027-09-26"
+  },
+  {
+   "VillaNum": 80,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 34.85,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "18-Apr-26 A",
+   "Finish": "2027-10-02"
+  },
+  {
+   "VillaNum": 81,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 34.53,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "21-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 82,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 34.53,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "12-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 83,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.16,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "21-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 84,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.21,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "21-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 85,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.21,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "21-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 86,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 35.16,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "21-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 87,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 38.54,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "04-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 88,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 38.42,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "27-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 89,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 38.42,
+   "CurrentActivity": "Construction Of Roof Slab",
+   "Start": "14-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 90,
+   "BlockNum": 3,
+   "StageKey": "concrete",
+   "Status": "in_progress",
+   "ProgressPct": 32.66,
+   "CurrentActivity": "Construction Of R F Columns",
+   "Start": "12-Apr-26 A",
+   "Finish": "2027-10-03"
+  },
+  {
+   "VillaNum": 91,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.66,
+   "CurrentActivity": "Anti Termite Treatment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 92,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.66,
+   "CurrentActivity": "Anti Termite Treatment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 93,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.66,
+   "CurrentActivity": "Anti Termite Treatment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 94,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.66,
+   "CurrentActivity": "Anti Termite Treatment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 95,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 96,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 97,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 98,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 99,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 100,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 101,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 102,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 103,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 104,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 105,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 106,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 107,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 108,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 109,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 110,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 111,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 112,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 113,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 114,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 115,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 4.08,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 116,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 117,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.41,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 118,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 4.08,
+   "CurrentActivity": "Installation of Underground Tanks",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 119,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.66,
+   "CurrentActivity": "Anti Termite Treatment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 120,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.66,
+   "CurrentActivity": "Anti Termite Treatment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 121,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.66,
+   "CurrentActivity": "Anti Termite Treatment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 122,
+   "BlockNum": 4,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 6.66,
+   "CurrentActivity": "Anti Termite Treatment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 123,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 124,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 125,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 126,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 127,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 128,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 129,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 130,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-03"
+  },
+  {
+   "VillaNum": 131,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 132,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 133,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 134,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 135,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 136,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 137,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 138,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 139,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 140,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 141,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 142,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 143,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 144,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 145,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 146,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 147,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 148,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 149,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 150,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 151,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 152,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 153,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 154,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 155,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 156,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 157,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 158,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 159,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 160,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 161,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 162,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 163,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 164,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 165,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 166,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 167,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 168,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 169,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 170,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 171,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 172,
+   "BlockNum": 5,
+   "StageKey": "excavation",
+   "Status": "in_progress",
+   "ProgressPct": 3.75,
+   "CurrentActivity": "Soil Repacment",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 173,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 174,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 175,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 176,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 177,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 178,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 179,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 180,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": "11-Jun-26 A",
+   "Finish": "2027-11-04"
+  },
+  {
+   "VillaNum": 181,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 182,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 183,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 184,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 185,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 186,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 187,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 188,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 189,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 190,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 191,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 192,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 193,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 194,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 195,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 196,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 197,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 198,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 199,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 200,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 201,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 202,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 203,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 204,
+   "BlockNum": 6,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 205,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 206,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 207,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 208,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 209,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 210,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 211,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 212,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 213,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 214,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 215,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 216,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 217,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 218,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 219,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 220,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 221,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 222,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 223,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 224,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 225,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 226,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 227,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 228,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 229,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 230,
+   "BlockNum": 7,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 231,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 232,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 233,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 234,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 235,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 236,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 237,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 238,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 239,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 240,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 241,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 242,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 243,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 244,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 245,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 246,
+   "BlockNum": 8,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 247,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 248,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 249,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 250,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 251,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 252,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 253,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 254,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 255,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 256,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 257,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 258,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 259,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 260,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 261,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 262,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 263,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 264,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 265,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 266,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 267,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 268,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 269,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 270,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 271,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 272,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 273,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  },
+  {
+   "VillaNum": 274,
+   "BlockNum": 9,
+   "StageKey": "excavation",
+   "Status": "not_started",
+   "ProgressPct": 0,
+   "CurrentActivity": "Excavation villa",
+   "Start": null,
+   "Finish": null
+  }
+ ],
+ "stages": [
+  {
+   "StageKey": "excavation",
+   "StageLabel": "Excavation & Backfilling",
+   "ColorHex": "94A3B8",
+   "IconKey": "excavation"
+  },
+  {
+   "StageKey": "foundation",
+   "StageLabel": "Foundations & Ground Water Tank",
+   "ColorHex": "7C8FD8",
+   "IconKey": "foundation"
+  },
+  {
+   "StageKey": "concrete",
+   "StageLabel": "Columns & Concrete Slabs",
+   "ColorHex": "8B7FD4",
+   "IconKey": "columns"
+  },
+  {
+   "StageKey": "blockwork",
+   "StageLabel": "Block Work (Walls)",
+   "ColorHex": "EAB308",
+   "IconKey": "wall"
+  },
+  {
+   "StageKey": "finishing",
+   "StageLabel": "Interior Finishing",
+   "ColorHex": "F59E0B",
+   "IconKey": "finishing"
+  },
+  {
+   "StageKey": "painting",
+   "StageLabel": "Painting Works",
+   "ColorHex": "FB923C",
+   "IconKey": "paint"
+  },
+  {
+   "StageKey": "doors",
+   "StageLabel": "Doors, Windows & Ironwork",
+   "ColorHex": "38BDF8",
+   "IconKey": "door"
+  },
+  {
+   "StageKey": "mep",
+   "StageLabel": "MEP Works",
+   "ColorHex": "2DD4BF",
+   "IconKey": "mep"
+  },
+  {
+   "StageKey": "handover",
+   "StageLabel": "Handover & Final Testing",
+   "ColorHex": "22C55E",
+   "IconKey": "handover"
+  },
+  {
+   "StageKey": "completed",
+   "StageLabel": "Fully Completed",
+   "ColorHex": "16A34A",
+   "IconKey": "check"
+  },
+  {
+   "StageKey": "other",
+   "StageLabel": "Not Started Yet",
+   "ColorHex": "E2E8F0",
+   "IconKey": "clock"
+  }
+ ],
+ "projectMeta": {
+  "Date": "2026-07-08",
+  "TotalVillas": 274,
+  "VillasInProgress": 172,
+  "VillasCompleted": 0,
+  "TargetCompleted": 0,
+  "ActualProgress": 11.13,
+  "ScheduleProgress": 9.12,
+  "TotalWorkforce": 163
+ },
+ "divisions": [
+  {
+   "Division": "Site Works",
+   "OriginalDurationDays": 478,
+   "StartDate": "2026-01-20",
+   "FinishDate": "2027-08-16",
+   "BLStartDate": "2026-01-20",
+   "BLFinishDate": "2027-08-08",
+   "PerformancePctComplete": 54.32,
+   "SchedulePctComplete": 32.68,
+   "PlannedValueCost": 2361196.05,
+   "EarnedValueCost": 3925019.52,
+   "ActualTotalCost": 3925019.52,
+   "BudgetedTotalCost": 7225432.61,
+   "TotalFloat": -10
+  },
+  {
+   "Division": "Concrete",
+   "OriginalDurationDays": 575,
+   "StartDate": "2026-02-08",
+   "FinishDate": "2027-12-27",
+   "BLStartDate": "2026-02-08",
+   "BLFinishDate": "2027-12-19",
+   "PerformancePctComplete": 23.94,
+   "SchedulePctComplete": 21.04,
+   "PlannedValueCost": 10123733.41,
+   "EarnedValueCost": 11519385.98,
+   "ActualTotalCost": 11504861.38,
+   "BudgetedTotalCost": 48121413.72,
+   "TotalFloat": 37
+  },
+  {
+   "Division": "Masonry",
+   "OriginalDurationDays": 367,
+   "StartDate": "2026-06-10",
+   "FinishDate": "2027-12-30",
+   "BLStartDate": "2026-06-06",
+   "BLFinishDate": "2027-12-22",
+   "PerformancePctComplete": 3.72,
+   "SchedulePctComplete": 4.32,
+   "PlannedValueCost": 374589.53,
+   "EarnedValueCost": 322959.99,
+   "ActualTotalCost": 321257.78,
+   "BudgetedTotalCost": 8670522,
+   "TotalFloat": 26
+  },
+  {
+   "Division": "Metals",
+   "OriginalDurationDays": 361,
+   "StartDate": "2027-07-11",
+   "FinishDate": "2028-09-12",
+   "BLStartDate": "2027-03-08",
+   "BLFinishDate": "2028-09-04",
+   "PerformancePctComplete": 0,
+   "SchedulePctComplete": 0,
+   "PlannedValueCost": 0,
+   "EarnedValueCost": 0,
+   "ActualTotalCost": 0,
+   "BudgetedTotalCost": 1445087,
+   "TotalFloat": -8
+  },
+  {
+   "Division": "Wood and Plastics",
+   "OriginalDurationDays": 346,
+   "StartDate": "2027-04-27",
+   "FinishDate": "2028-06-17",
+   "BLStartDate": "2026-12-27",
+   "BLFinishDate": "2028-06-08",
+   "PerformancePctComplete": 0,
+   "SchedulePctComplete": 0,
+   "PlannedValueCost": 0,
+   "EarnedValueCost": 0,
+   "ActualTotalCost": 0,
+   "BudgetedTotalCost": 722543.5,
+   "TotalFloat": 65
+  },
+  {
+   "Division": "Thermal and Moisture Protection",
+   "OriginalDurationDays": 685,
+   "StartDate": "2026-03-01",
+   "FinishDate": "2028-05-31",
+   "BLStartDate": "2026-03-01",
+   "BLFinishDate": "2028-05-23",
+   "PerformancePctComplete": 1.52,
+   "SchedulePctComplete": 1.63,
+   "PlannedValueCost": 70835.66,
+   "EarnedValueCost": 65790.76,
+   "ActualTotalCost": 65790.76,
+   "BudgetedTotalCost": 4335261,
+   "TotalFloat": 62
+  },
+  {
+   "Division": "Doors and Windows",
+   "OriginalDurationDays": 402,
+   "StartDate": "2027-05-13",
+   "FinishDate": "2028-09-06",
+   "BLStartDate": "2027-02-01",
+   "BLFinishDate": "2028-08-29",
+   "PerformancePctComplete": 0,
+   "SchedulePctComplete": 0,
+   "PlannedValueCost": 0,
+   "EarnedValueCost": 0,
+   "ActualTotalCost": 0,
+   "BudgetedTotalCost": 10115608.99,
+   "TotalFloat": -5
+  },
+  {
+   "Division": "Finishes",
+   "OriginalDurationDays": 591,
+   "StartDate": "2026-10-17",
+   "FinishDate": "2028-09-21",
+   "BLStartDate": "2026-08-18",
+   "BLFinishDate": "2028-09-13",
+   "PerformancePctComplete": 0,
+   "SchedulePctComplete": 0,
+   "PlannedValueCost": 0,
+   "EarnedValueCost": 0,
+   "ActualTotalCost": 0,
+   "BudgetedTotalCost": 28179177.67,
+   "TotalFloat": -10
+  },
+  {
+   "Division": "Specialties",
+   "OriginalDurationDays": 359,
+   "StartDate": "2027-06-28",
+   "FinishDate": "2028-08-28",
+   "BLStartDate": "2027-02-23",
+   "BLFinishDate": "2028-08-20",
+   "PerformancePctComplete": 0,
+   "SchedulePctComplete": 0,
+   "PlannedValueCost": 0,
+   "EarnedValueCost": 0,
+   "ActualTotalCost": 0,
+   "BudgetedTotalCost": 722543.5,
+   "TotalFloat": 11
+  },
+  {
+   "Division": "Equipment",
+   "OriginalDurationDays": 344,
+   "StartDate": "2027-07-28",
+   "FinishDate": "2028-09-10",
+   "BLStartDate": "2027-03-28",
+   "BLFinishDate": "2028-09-02",
+   "PerformancePctComplete": 0,
+   "SchedulePctComplete": 0,
+   "PlannedValueCost": 0,
+   "EarnedValueCost": 0,
+   "ActualTotalCost": 0,
+   "BudgetedTotalCost": 289017.4,
+   "TotalFloat": 0
+  },
+  {
+   "Division": "Mechanical/Plumbing",
+   "OriginalDurationDays": 788,
+   "StartDate": "2026-02-15",
+   "FinishDate": "2028-09-16",
+   "BLStartDate": "2026-02-15",
+   "BLFinishDate": "2028-09-07",
+   "PerformancePctComplete": 0.81,
+   "SchedulePctComplete": 0.82,
+   "PlannedValueCost": 141671.31,
+   "EarnedValueCost": 140051.16,
+   "ActualTotalCost": 140051.16,
+   "BudgetedTotalCost": 17341037.75,
+   "TotalFloat": -5
+  },
+  {
+   "Division": "Electrical",
+   "OriginalDurationDays": 771,
+   "StartDate": "2026-03-26",
+   "FinishDate": "2028-10-04",
+   "BLStartDate": "2026-03-29",
+   "BLFinishDate": "2028-09-26",
+   "PerformancePctComplete": 0.62,
+   "SchedulePctComplete": 0.61,
+   "PlannedValueCost": 106288.27,
+   "EarnedValueCost": 107354.37,
+   "ActualTotalCost": 107354.37,
+   "BudgetedTotalCost": 17341054.79,
+   "TotalFloat": -10
+  },
+  {
+   "Division": "No BoQ Div",
+   "OriginalDurationDays": 989,
+   "StartDate": "2025-10-19",
+   "FinishDate": "2029-01-10",
+   "BLStartDate": "2025-07-01",
+   "BLFinishDate": "2028-12-31",
+   "PerformancePctComplete": 0,
+   "SchedulePctComplete": 0,
+   "PlannedValueCost": 0,
+   "EarnedValueCost": 0,
+   "ActualTotalCost": 0,
+   "BudgetedTotalCost": 0,
+   "TotalFloat": -12
+  }
+ ],
+ "divisionMeta": {
+  "Date": "2026-07-08"
+ }
+};
+
+let DATA = null;
+let watchHandle = null;
+let watchTimer = null;
+let barChart = null;
+
+/* ---------- helpers ---------- */
+function fmtSR(n){
+  n = Number(n)||0;
+  if(Math.abs(n) >= 1000000) return 'SR ' + (n/1000000).toFixed(2) + 'M';
+  if(Math.abs(n) >= 1000) return 'SR ' + n.toLocaleString(undefined,{maximumFractionDigits:0});
+  return 'SR ' + n.toFixed(2);
+}
+function pct(n){ return (Number(n)||0).toFixed(1) + '%'; }
+function parseStartFlag(s){
+  if(typeof s !== 'string') return false;
+  return s.trim().endsWith('A');
+}
+function fmtDate(d){
+  if(!d) return '—';
+  if(typeof d === 'string' && d.includes('A')) return d;
+  const dt = new Date(d);
+  if(isNaN(dt)) return String(d);
+  return dt.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit'});
+}
+function stageInfo(key){
+  return (DATA.stages.find(s=>s.StageKey===key)) || {StageLabel:key||'Unknown', ColorHex:'E2E8F0'};
+}
+function riskClass(perf, sched){
+  if(perf===0 && sched===0) return 'risk-idle';
+  const delta = perf - sched;
+  if(delta < -5) return 'risk-critical';
+  if(delta < 0) return 'risk-watch';
+  return 'risk-ok';
+}
+function riskLabel(perf, sched){
+  if(perf===0 && sched===0) return 'not started';
+  const delta = perf - sched;
+  if(delta < 0) return delta.toFixed(1) + 'pp behind plan';
+  if(delta === 0) return 'on plan';
+  return '+' + delta.toFixed(1) + 'pp ahead';
+}
+
+/* ================= DATA LOADING ================= */
+// Some source exports store percentage columns as 0-1 fractions (Excel "Percentage"
+// number format) instead of 0-100 numbers. Auto-detect the scale per column so the
+// dashboard renders correctly no matter which convention today's source file uses.
+function normalizePctField(arr, key){
+  const nums = arr.map(o=>Number(o[key])).filter(n=>isFinite(n));
+  if(!nums.length) return;
+  const max = Math.max(...nums);
+  if(max>0 && max<=1){
+    arr.forEach(o=>{ if(o[key]!=null && o[key]!=='') o[key] = Number(o[key])*100; });
+  }
+}
+// Some source exports leave date columns as plain (unformatted) Excel serial numbers
+// rather than real date cells, so cellDates:true never converts them. Catch those too.
+function coerceDate(v){
+  if(v instanceof Date) return v;
+  const n = Number(v);
+  if(isFinite(n) && n > 20000 && n < 60000){
+    return new Date(Math.round((n - 25569) * 86400 * 1000));
+  }
+  return v;
+}
+
+function buildData(villaRows, stageRows, pmRows, divisionRows){
+  const villas = villaRows.map(r=>({
+    VillaNum:r.VillaNum, BlockNum:r.BlockNum, StageKey:r.StageKey, Status:r.Status,
+    ProgressPct:r.ProgressPct, CurrentActivity:r.CurrentActivity,
+    Start: r.Start, Finish: r.Finish
+  }));
+  const stages = stageRows;
+  const projectMeta = pmRows[0] || {};
+  const divisions = divisionRows.map(r=>({
+    Division:r.Division, OriginalDurationDays:r.OriginalDurationDays,
+    StartDate:coerceDate(r.StartDate), FinishDate:coerceDate(r.FinishDate),
+    BLStartDate:coerceDate(r.BLStartDate), BLFinishDate:coerceDate(r.BLFinishDate),
+    PerformancePctComplete:r.PerformancePctComplete, SchedulePctComplete:r.SchedulePctComplete,
+    PlannedValueCost:r.PlannedValueCost, EarnedValueCost:r.EarnedValueCost,
+    ActualTotalCost:r.ActualTotalCost, BudgetedTotalCost:r.BudgetedTotalCost, TotalFloat:r.TotalFloat
+  }));
+
+  normalizePctField(villas, 'ProgressPct');
+  normalizePctField(divisions, 'PerformancePctComplete');
+  normalizePctField(divisions, 'SchedulePctComplete');
+
+  return { villas, stages, projectMeta, divisions, sourceDate: new Date() };
+}
+
+function workbookToData(wb){
+  const sheetJson = (name)=> XLSX.utils.sheet_to_json(wb.Sheets[name], {raw:true});
+  return buildData(sheetJson('VillaData'), sheetJson('Stages'), sheetJson('ProjectMeta'), sheetJson('DivisionProgress'));
+}
+
+/* ---- Google Sheets (published-to-web CSV) live source ---- */
+// Fill these in with each tab's "File > Share > Publish to web > CSV" link.
+// Publishing to web only exposes a read-only data feed at this URL — it does NOT
+// give viewers edit access or a link to open the actual Sheet.
+const PUB_BASE = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQVQmsfOd9EFFusKl4Fyg_Rfd-lCGhL_-ThD7_FWZrzPfgz8kImAhs7t8OzzIZqYg/pub?output=csv&gid=';
+const SHEET_URLS = {
+  VillaData: PUB_BASE + '422062876',
+  Stages: PUB_BASE + '1502057717',
+  ProjectMeta: PUB_BASE + '1440962888',
+  DivisionProgress: PUB_BASE + '1300117345'
+};
+const SHEETS_CONFIGURED = Object.values(SHEET_URLS).every(u=>u && u.startsWith('http'));
+
+function parseCsv(text){
+  const res = Papa.parse(text, {header:true, dynamicTyping:true, skipEmptyLines:true});
+  return res.data;
+}
+
+// Google's "Publish to web" CSV endpoint sometimes allows direct cross-origin fetch and
+// sometimes doesn't (this can vary by browser/network). Rather than depending on a single
+// third-party CORS proxy (which can go down or get rate-limited with no warning), try a
+// short list of strategies in order and use whichever one actually works.
+const FETCH_STRATEGIES = [
+  (url) => url,                                                            // 1. direct — no proxy, fastest & most reliable when it works
+  (url) => 'https://corsproxy.io/?' + encodeURIComponent(url),             // 2. fallback proxy
+  (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url) // 3. last-resort fallback proxy
+];
+
+async function fetchWithTimeout(url, ms){
+  const ctrl = new AbortController();
+  const timer = setTimeout(()=>ctrl.abort(), ms);
+  try{ return await fetch(url, {signal: ctrl.signal, cache:'no-store'}); }
+  finally{ clearTimeout(timer); }
+}
+
+async function fetchCsv(url){
+  const bust = url + (url.includes('?')?'&':'?') + 'cachebust=' + Date.now();
+  let lastErr = null;
+  for(const strategy of FETCH_STRATEGIES){
+    try{
+      const res = await fetchWithTimeout(strategy(bust), 8000);
+      if(!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      // If the tab isn't actually published (or the link is stale), Google returns an
+      // HTML sign-in/redirect page instead of CSV — catch that instead of silently
+      // trying to parse it as data.
+      if(text.trim().slice(0,1) === '<') throw new Error('Received HTML instead of CSV — check the tab is published to web');
+      return parseCsv(text);
+    }catch(err){
+      lastErr = err;
+      continue; // try the next strategy
+    }
+  }
+  throw lastErr || new Error('Fetch failed: ' + url);
+}
+
+async function loadFromGoogleSheets(isBackground){
+  try{
+    const [villaRows, stageRows, pmRows, divisionRows] = await Promise.all([
+      fetchCsv(SHEET_URLS.VillaData),
+      fetchCsv(SHEET_URLS.Stages),
+      fetchCsv(SHEET_URLS.ProjectMeta),
+      fetchCsv(SHEET_URLS.DivisionProgress)
+    ]);
+    DATA = buildData(villaRows, stageRows, pmRows, divisionRows);
+    renderAll();
+    setLive(true, 'Live from Google Sheet · ' + new Date().toLocaleTimeString());
+  }catch(err){
+    console.error(err);
+    if(!isBackground){
+      if(!DATA) loadEmbedded();
+      setLive(false, 'Could not reach Google Sheet — showing last snapshot (retrying automatically)');
+    }
+  }
+}
+
+function loadFromArrayBuffer(buf){
+  const wb = XLSX.read(buf, {type:'array', cellDates:true});
+  DATA = workbookToData(wb);
+  renderAll();
+  setLive(true, 'Loaded from file — ' + new Date().toLocaleTimeString());
+}
+
+function loadEmbedded(){
+  DATA = JSON.parse(JSON.stringify(EMBEDDED_DATA));
+  renderAll();
+  setLive(false, 'Using bundled snapshot');
+}
+
+function setLive(isLive, label){
+  document.getElementById('liveDot').classList.toggle('live', isLive);
+  document.getElementById('liveLabel').textContent = label;
+}
+
+/* ================= RENDER: KPIs ================= */
+function computeVillaKpis(){
+  const v = DATA.villas;
+  const total = v.length;
+  const completed = v.filter(x=>x.StageKey==='completed' || x.Status==='completed').length;
+  const inProgress = v.filter(x=>x.Status==='in_progress').length;
+  const avgProgress = total ? (v.reduce((a,b)=>a+(Number(b.ProgressPct)||0),0)/total) : 0;
+  return {total, completed, inProgress, avgProgress};
+}
+function computeDivisionKpis(){
+  const d = DATA.divisions;
+  const budget = d.reduce((a,b)=>a+(Number(b.BudgetedTotalCost)||0),0);
+  const planned = d.reduce((a,b)=>a+(Number(b.PlannedValueCost)||0),0);
+  const earned = d.reduce((a,b)=>a+(Number(b.EarnedValueCost)||0),0);
+  const actual = d.reduce((a,b)=>a+(Number(b.ActualTotalCost)||0),0);
+  const perfPct = budget ? (earned/budget*100) : 0;
+  const schedPct = budget ? (planned/budget*100) : 0;
+  return {budget, planned, earned, actual, perfPct, schedPct};
+}
+
+function renderKpis(){
+  const vk = computeVillaKpis();
+  const dk = computeDivisionKpis();
+  const pm = DATA.projectMeta || {};
+
+  document.getElementById('lastUpdatedLabel').textContent =
+    'Consolidated from VillaData + DivisionProgress · updated ' + (pm.Date ? fmtDate(pm.Date) : new Date().toLocaleDateString());
+
+  document.getElementById('kpiPhysical').textContent = pct(dk.perfPct);
+  const delta = dk.perfPct - dk.schedPct;
+  const subEl = document.getElementById('kpiPhysicalSub');
+  subEl.textContent = (delta>=0?'+':'') + delta.toFixed(1) + 'pp vs schedule';
+  document.getElementById('kpiPhysical').className = 'kpi-value ' + (delta>=0?'pos':'neg');
+
+  document.getElementById('kpiSchedule').textContent = pct(dk.schedPct);
+  document.getElementById('kpiBudget').textContent = fmtSR(dk.budget);
+  document.getElementById('kpiEarned').textContent = fmtSR(dk.earned);
+  const cv = dk.earned - dk.actual;
+  document.getElementById('kpiEarnedSub').textContent = (cv>=0?'+':'') + fmtSR(cv) + ' vs actual cost';
+  document.getElementById('kpiVillas').textContent = vk.total;
+  document.getElementById('kpiVillasSub').textContent = vk.inProgress + ' in progress · ' + vk.completed + ' complete';
+  document.getElementById('kpiWorkforce').textContent = pm.TotalWorkforce ?? '–';
+
+  document.getElementById('villaTabCount').textContent = vk.total;
+  document.getElementById('divTabCount').textContent = DATA.divisions.length;
+}
+
+/* ================= RENDER: VILLA TAB ================= */
+function populateFilters(){
+  const blockSel = document.getElementById('fBlock');
+  const stageSel = document.getElementById('fStage');
+  const statusSel = document.getElementById('fStatus');
+  const blocks = [...new Set(DATA.villas.map(v=>v.BlockNum))].sort((a,b)=>a-b);
+  const statuses = [...new Set(DATA.villas.map(v=>v.Status))];
+
+  blockSel.innerHTML = '<option value="all">All blocks</option>' + blocks.map(b=>`<option value="${b}">Block ${b}</option>`).join('');
+  stageSel.innerHTML = '<option value="all">All stages</option>' + DATA.stages.map(s=>`<option value="${s.StageKey}">${s.StageLabel}</option>`).join('');
+  statusSel.innerHTML = '<option value="all">All statuses</option>' + statuses.map(s=>`<option value="${s}">${s.replace('_',' ')}</option>`).join('');
+}
+
+function renderStageLegend(){
+  const el = document.getElementById('stageLegend');
+  el.innerHTML = DATA.stages.map(s=>`
+    <span class="legend-chip"><span class="legend-dot" style="background:#${s.ColorHex}"></span>${s.StageLabel}</span>
+  `).join('');
+}
+
+let openBlocks = new Set();
+
+const PIPELINE_ORDER = ['excavation','foundation','concrete','blockwork','finishing','painting','doors','mep','handover','completed'];
+
+function blockBrief(blockNum){
+  // Always computed from the FULL dataset for this block, regardless of active filters,
+  // so the brief reflects true block status.
+  const villas = DATA.villas.filter(v=>String(v.BlockNum)===String(blockNum));
+  const total = villas.length;
+
+  const ongoingCounts = {}; // stageKey -> count of villas currently in_progress there
+  villas.forEach(v=>{
+    if(v.Status==='in_progress'){
+      ongoingCounts[v.StageKey] = (ongoingCounts[v.StageKey]||0) + 1;
+    }
+  });
+  const ongoingKeys = Object.keys(ongoingCounts);
+  const ongoingIdx = ongoingKeys.map(k=>PIPELINE_ORDER.indexOf(k)).filter(i=>i>=0);
+  const minOngoingIdx = ongoingIdx.length ? Math.min(...ongoingIdx) : PIPELINE_ORDER.length;
+
+  const completedLabels = PIPELINE_ORDER.slice(0, minOngoingIdx).map(k=>stageInfo(k).StageLabel);
+  const ongoingList = ongoingKeys
+    .sort((a,b)=>PIPELINE_ORDER.indexOf(a)-PIPELINE_ORDER.indexOf(b))
+    .map(k=>({label:stageInfo(k).StageLabel, count:ongoingCounts[k]}));
+
+  const notStartedCount = villas.filter(v=>v.Status==='not_started').length;
+
+  return {completedLabels, ongoingList, notStartedCount, total};
+}
+
+function blockBriefHtml(blockNum){
+  const b = blockBrief(blockNum);
+  const parts = [];
+  if(b.completedLabels.length){
+    parts.push(`<span class="brief-seg"><strong class="brief-tag done">Completed</strong> ${b.completedLabels.join(', ')}</span>`);
+  }
+  if(b.ongoingList.length){
+    const txt = b.ongoingList.map(o=>`${o.label} (${o.count})`).join(', ');
+    parts.push(`<span class="brief-seg"><strong class="brief-tag ongoing">Ongoing</strong> ${txt}</span>`);
+  }
+  if(b.notStartedCount>0){
+    parts.push(`<span class="brief-seg"><strong class="brief-tag idle">Not started</strong> ${b.notStartedCount} villa${b.notStartedCount===1?'':'s'} awaiting mobilization</span>`);
+  }
+  if(!parts.length) return '';
+  return `<div class="block-brief">${parts.join('<span class="brief-sep">·</span>')}</div>`;
+}
+
+function renderVillaTab(){
+  const blockFilter = document.getElementById('fBlock').value;
+  const stageFilter = document.getElementById('fStage').value;
+  const statusFilter = document.getElementById('fStatus').value;
+  const search = document.getElementById('fSearch').value.trim().toLowerCase();
+
+  const filtered = DATA.villas.filter(v=>{
+    if(blockFilter!=='all' && String(v.BlockNum)!==String(blockFilter)) return false;
+    if(stageFilter!=='all' && v.StageKey!==stageFilter) return false;
+    if(statusFilter!=='all' && v.Status!==statusFilter) return false;
+    if(search){
+      const hay = (String(v.VillaNum)+' '+(v.CurrentActivity||'')).toLowerCase();
+      if(!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('villaResultHint').textContent = filtered.length + ' of ' + DATA.villas.length + ' villas shown';
+
+  const byBlock = {};
+  filtered.forEach(v=>{
+    byBlock[v.BlockNum] = byBlock[v.BlockNum] || [];
+    byBlock[v.BlockNum].push(v);
+  });
+  const blockNums = Object.keys(byBlock).map(Number).sort((a,b)=>a-b);
+
+  const container = document.getElementById('blockList');
+  if(blockNums.length===0){
+    container.innerHTML = '<div class="empty-state">No villas match these filters.</div>';
+    return;
+  }
+
+  container.innerHTML = blockNums.map(bn=>{
+    const villas = byBlock[bn];
+    const avg = villas.reduce((a,b)=>a+(Number(b.ProgressPct)||0),0)/villas.length;
+    const isOpen = openBlocks.has(bn) || (blockFilter!=='all') || search || stageFilter!=='all' || statusFilter!=='all';
+    return `
+    <div class="block-card ${isOpen?'open':''}" data-block="${bn}">
+      <div class="block-header" onclick="toggleBlock(${bn})">
+        <div class="block-title">
+          <span class="block-badge">${bn}</span>
+          Block ${bn}
+          <span class="block-meta">${villas.length} villas</span>
+        </div>
+        <div class="block-progress-track"><div class="block-progress-fill" style="width:${avg}%"></div></div>
+        <span class="block-meta tabular">${avg.toFixed(1)}%</span>
+        <div class="block-header-actions">
+          <button class="icon-btn" title="Print Block ${bn}" onclick="event.stopPropagation(); printBlock(${bn});">🖶</button>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      ${blockBriefHtml(bn)}
+      <div class="block-body">
+        <div class="villa-grid">
+          ${villas.map(v=>villaCardHtml(v)).join('')}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function villaCardHtml(v){
+  const st = stageInfo(v.StageKey);
+  return `
+    <div class="villa-card">
+      <div class="villa-card-top">
+        <span class="villa-num">Villa ${v.VillaNum}</span>
+        <span class="stage-badge" style="background:#${st.ColorHex}">${st.StageLabel}</span>
+      </div>
+      <div class="villa-activity">${v.CurrentActivity || '—'}</div>
+      <div class="progress-track"><div class="progress-fill" style="width:${v.ProgressPct||0}%; background:#${st.ColorHex}"></div></div>
+      <div class="villa-foot">
+        <span>${v.ProgressPct!=null? Number(v.ProgressPct).toFixed(1)+'%':'0%'}</span>
+        <span>${fmtDate(v.Start)} → ${fmtDate(v.Finish)}</span>
+      </div>
+    </div>`;
+}
+
+window.toggleBlock = function(bn){
+  if(openBlocks.has(bn)) openBlocks.delete(bn); else openBlocks.add(bn);
+  renderVillaTab();
+};
+
+/* ================= PRINT ================= */
+let pendingBlockRestore = null;
+
+function printCurrentTab(){
+  const activeTab = document.querySelector('.tab-panel.active');
+  if(!activeTab) return;
+  activeTab.classList.add('print-target');
+  document.body.classList.add('printing-page');
+  window.print();
+}
+
+window.printBlock = function(bn){
+  const card = document.querySelector(`.block-card[data-block="${bn}"]`);
+  if(!card) return;
+  pendingBlockRestore = card.classList.contains('open') ? null : bn;
+  card.classList.add('open', 'print-target');
+  document.body.classList.add('printing-block');
+  window.print();
+};
+
+window.addEventListener('afterprint', ()=>{
+  document.querySelectorAll('.print-target').forEach(el=>{
+    if(pendingBlockRestore!=null && el.dataset && String(el.dataset.block)===String(pendingBlockRestore)){
+      el.classList.remove('open');
+    }
+    el.classList.remove('print-target');
+  });
+  pendingBlockRestore = null;
+  document.body.classList.remove('printing-page', 'printing-block');
+});
+
+document.getElementById('printVillaPageBtn').addEventListener('click', printCurrentTab);
+document.getElementById('printDivisionPageBtn').addEventListener('click', printCurrentTab);
+
+/* ================= RENDER: DIVISION TAB ================= */
+function renderDivisionChart(){
+  const canvas = document.getElementById('divisionChart');
+  if(typeof Chart === 'undefined'){
+    canvas.replaceWith(Object.assign(document.createElement('div'),{className:'empty-state',textContent:'Chart library did not load (check internet connection) — cards and table below still show full data.'}));
+    return;
+  }
+  const ctx = canvas.getContext('2d');
+  const labels = DATA.divisions.map(d=>d.Division);
+  const planned = DATA.divisions.map(d=>Number(d.PlannedValueCost)||0);
+  const earned = DATA.divisions.map(d=>Number(d.EarnedValueCost)||0);
+  const actual = DATA.divisions.map(d=>Number(d.ActualTotalCost)||0);
+
+  if(barChart) barChart.destroy();
+  barChart = new Chart(ctx, {
+    type:'bar',
+    data:{
+      labels,
+      datasets:[
+        {label:'Planned Value', data:planned, backgroundColor:'#8FB0E8'},
+        {label:'Earned Value', data:earned, backgroundColor:'#2E6FEA'},
+        {label:'Actual Cost', data:actual, backgroundColor:'#12B5A6'},
+      ]
+    },
+    options:{
+      responsive:true,
+      plugins:{ legend:{position:'top', labels:{font:{family:'Inter', size:11.5}, boxWidth:12}},
+        tooltip:{callbacks:{label:(c)=>c.dataset.label+': '+fmtSR(c.raw)}} },
+      scales:{
+        x:{ ticks:{font:{size:10.5}, maxRotation:40, minRotation:20} },
+        y:{ ticks:{callback:(v)=>fmtSR(v), font:{size:10.5}}, grid:{color:'#EEF1F6'} }
+      }
+    }
+  });
+}
+
+function renderDivisionCards(){
+  const el = document.getElementById('divisionCards');
+  el.innerHTML = DATA.divisions.map(d=>{
+    const perf = Number(d.PerformancePctComplete)||0;
+    const sched = Number(d.SchedulePctComplete)||0;
+    const rc = riskClass(perf, sched);
+    return `
+    <div class="division-card ${rc}">
+      <div class="division-top">
+        <span class="division-name">${d.Division}</span>
+        <span class="float-badge ${rc}">${riskLabel(perf, sched)}</span>
+      </div>
+      <div class="dual-bar-row">
+        <div class="dual-bar-label"><span>Performance ${perf.toFixed(1)}%</span><span>Schedule ${sched.toFixed(1)}%</span></div>
+        <div class="dual-track">
+          <div class="dual-fill-perf" style="width:${perf}%"></div>
+          <div class="dual-fill-sched" style="left:${sched}%"></div>
+        </div>
+      </div>
+      <div class="division-costs">
+        <div class="cost-item"><div class="cost-label">Budgeted</div><div class="cost-value">${fmtSR(d.BudgetedTotalCost)}</div></div>
+        <div class="cost-item"><div class="cost-label">Planned Value</div><div class="cost-value">${fmtSR(d.PlannedValueCost)}</div></div>
+        <div class="cost-item"><div class="cost-label">Earned Value</div><div class="cost-value">${fmtSR(d.EarnedValueCost)}</div></div>
+        <div class="cost-item"><div class="cost-label">Actual Cost</div><div class="cost-value">${fmtSR(d.ActualTotalCost)}</div></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderDivisionTable(){
+  const el = document.getElementById('divisionTableWrap');
+  el.innerHTML = `
+  <table class="data-table">
+    <thead><tr>
+      <th>Division</th><th>Duration</th><th>Start</th><th>Finish</th>
+      <th>Perf %</th><th>Sched %</th><th>Planned</th><th>Earned</th><th>Actual</th><th>Budgeted</th>
+    </tr></thead>
+    <tbody>
+      ${DATA.divisions.map(d=>`
+        <tr>
+          <td class="name-cell">${d.Division}</td>
+          <td>${d.OriginalDurationDays}d</td>
+          <td>${fmtDate(d.StartDate)}</td>
+          <td>${fmtDate(d.FinishDate)}</td>
+          <td>${(Number(d.PerformancePctComplete)||0).toFixed(2)}%</td>
+          <td>${(Number(d.SchedulePctComplete)||0).toFixed(2)}%</td>
+          <td>${fmtSR(d.PlannedValueCost)}</td>
+          <td>${fmtSR(d.EarnedValueCost)}</td>
+          <td>${fmtSR(d.ActualTotalCost)}</td>
+          <td>${fmtSR(d.BudgetedTotalCost)}</td>
+        </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+/* ================= FULL RENDER ================= */
+function renderAll(){
+  renderKpis();
+  populateFilters();
+  renderStageLegend();
+  renderVillaTab();
+  renderDivisionChart();
+  renderDivisionCards();
+  renderDivisionTable();
+}
+
+/* ================= EVENTS ================= */
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+  });
+});
+
+['fBlock','fStage','fStatus'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', renderVillaTab);
+});
+document.getElementById('fSearch').addEventListener('input', renderVillaTab);
+
+document.querySelectorAll('.view-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.view-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const showTable = btn.dataset.view==='table';
+    document.getElementById('divisionCards').style.display = showTable? 'none':'grid';
+    document.getElementById('divisionTableWrap').style.display = showTable? 'block':'none';
+  });
+});
+
+document.getElementById('refreshNowBtn').addEventListener('click', async ()=>{
+  const btn = document.getElementById('refreshNowBtn');
+  btn.disabled = true;
+  const original = btn.textContent;
+  btn.textContent = '⟳ Refreshing…';
+  await loadFromGoogleSheets(false);
+  btn.textContent = original;
+  btn.disabled = false;
+});
+
+document.getElementById('loadBtn').addEventListener('click', ()=>document.getElementById('fileInput').click());
+document.getElementById('fileInput').addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  file.arrayBuffer().then(loadFromArrayBuffer);
+});
+
+document.getElementById('watchBtn').addEventListener('click', async ()=>{
+  if(!window.showOpenFilePicker){
+    alert('File watching needs Chrome or Edge (File System Access API). Use "Load / Refresh Data" instead, or reopen this dashboard in Chrome/Edge.');
+    return;
+  }
+  if(watchTimer){
+    clearInterval(watchTimer); watchTimer=null; watchHandle=null;
+    document.getElementById('watchBtn').classList.remove('watching');
+    setLive(false, 'Watch stopped');
+    return;
+  }
+  try{
+    const [handle] = await window.showOpenFilePicker({types:[{description:'Excel', accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});
+    watchHandle = handle;
+    document.getElementById('watchBtn').classList.add('watching');
+    let lastMod = 0;
+    const check = async ()=>{
+      const file = await watchHandle.getFile();
+      if(file.lastModified !== lastMod){
+        lastMod = file.lastModified;
+        const buf = await file.arrayBuffer();
+        loadFromArrayBuffer(buf);
+        setLive(true, 'Watching · last change ' + new Date(lastMod).toLocaleTimeString());
+      }
+    };
+    await check();
+    watchTimer = setInterval(check, 2500);
+  }catch(err){ /* user cancelled picker */ }
+});
+
+document.getElementById('exportBtn').addEventListener('click', ()=>{
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(DATA.villas), 'VillaData');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(DATA.stages), 'Stages');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(DATA.divisions), 'DivisionProgress');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([DATA.projectMeta]), 'ProjectMeta');
+  XLSX.writeFile(wb, 'Sadan_Project_Dashboard_Export_' + new Date().toISOString().slice(0,10) + '.xlsx');
+});
+
+/* ---------- init ---------- */
+if(SHEETS_CONFIGURED){
+  loadFromGoogleSheets(false);
+  // Keep it fresh for anyone leaving the tab open.
+  setInterval(()=>loadFromGoogleSheets(true), 60*1000);
+} else {
+  loadEmbedded();
+}
+</script>
+</body>
+</html>
